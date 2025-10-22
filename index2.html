@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ドイツ語 並び替え練習問題</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+/* === 前の版と同じスタイルを維持（必要な箇所だけ微調整） === */
+body{font-family:"Segoe UI","Noto Sans JP",sans-serif;background:#f5f7fb;margin:0;color:#333;}
+header{background:#0059b3;color:white;text-align:center;padding:1rem;font-size:1.4rem;}
+main{max-width:800px;margin:1rem auto;padding:1rem;}
+.unit-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem;}
+.unit-card{position:relative;background:white;border:1px solid #ddd;border-radius:10px;box-shadow:0 3px 8px rgba(0,0,0,0.1);
+  padding:1rem;text-align:center;transition:.25s;}
+.unit-card:hover{transform:translateY(-4px);box-shadow:0 5px 12px rgba(0,0,0,0.15);}
+.unit-title{font-weight:bold;color:#0059b3;font-size:1.1rem;margin-bottom:0.8rem;outline:none;min-height:1.2em;}
+.btn-start{background:#007acc;color:white;border:none;border-radius:8px;padding:8px 14px;text-decoration:none;
+  font-weight:bold;transition:0.25s;display:inline-block;}
+.btn-start:hover{background:#005fa3;}
+.delete-unit{position:absolute;top:8px;right:10px;background:none;border:none;color:#888;font-size:1.2rem;
+  cursor:pointer;font-weight:bold;}
+.delete-unit:hover{color:#c00;}
+#add-unit{display:block;margin:2rem auto;background:#28a745;color:white;border:none;border-radius:8px;
+  padding:10px 15px;font-weight:bold;cursor:pointer;transition:.2s;}
+#add-unit:hover{background:#1e7e34;}
+/* export/import buttons */
+.data-tools { display:flex; gap:8px; justify-content:center; margin-top:0.5rem; }
+.data-tools button { padding:8px 12px; border-radius:8px; border:0; cursor:pointer; background:#444; color:#fff; }
+footer{text-align:center;margin:3rem 0 1rem;color:#888;font-size:0.9rem;}
+.lesson{display:none;}
+.lesson header{background:#0059b3;color:white;text-align:center;padding:1rem;
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;}
+#backBtn{background:white;color:#0059b3;border:none;border-radius:6px;padding:6px 12px;font-weight:bold;cursor:pointer;}
+#backBtn:hover{background:#e8f0ff;}
+#modeToggle{background:white;color:#0059b3;border:none;border-radius:6px;padding:6px 12px;font-weight:bold;cursor:pointer;}
+#modeToggle.edit{background:#007acc;color:white;}
+.question{border:1px solid #ddd;border-radius:10px;padding:1rem;margin-bottom:1rem;background:#fafafa;}
+.jp{font-weight:bold;margin-bottom:0.5rem;}
+.answer-area,.option-area{display:flex;flex-wrap:wrap;gap:8px;min-height:45px;padding:0.5rem;border-radius:6px;}
+.answer-area{border:2px dashed #bbb;margin-bottom:0.5rem;}
+.option-area{background:#eef6ff;border:1px solid #aad;}
+.word{background:white;border:1px solid #007acc;border-radius:6px;padding:6px 10px;cursor:pointer;user-select:none;}
+.word:hover{background:#cde7ff;}
+.btn-area{display:flex;gap:10px;margin-top:0.5rem;flex-wrap:wrap;}
+button{background:#007acc;color:white;border:none;border-radius:6px;padding:6px 10px;cursor:pointer;}
+button:hover{background:#005fa3;}
+.delete-btn{background:#d9534f;} .add-btn{background:#28a745;margin-bottom:1rem;}
+.mark{font-size:1.4rem;margin-left:8px;font-weight:bold;}
+.correct{color:green;} .incorrect{color:red;}
+.edit-fields{margin-top:.8rem;padding:.5rem;background:#fffbe7;border:1px dashed #aaa;border-radius:6px;}
+.edit-label{font-size:0.9rem;color:#444;margin-top:0.3rem;}
+[contenteditable="true"]{outline:none;background:#fff;border-radius:4px;padding:4px 6px;line-height:1.6;}
+/* visual hint button */
+.hint-btn{background:#ffc107;color:#222;border:0;}
+.draggable-handle { cursor:grab; float:right; opacity:0.6; margin-left:8px; }
+.draggable-handle:hover { opacity:1; }
+@media(max-width:600px){
+  .word{padding:5px 8px;font-size:0.9rem;}
+  button{padding:5px 8px;font-size:0.9rem;}
+}
+</style>
+</head>
+<body>
+
+<header id="mainHeader">ドイツ語 並び替え練習問題</header>
+
+<main id="menuView">
+  <div class="unit-list" id="unitList"></div>
+  <button id="add-unit">＋ 単元を追加</button>
+
+  <div class="data-tools" style="margin-top:12px;">
+    <button id="exportBtn">💾 データ保存 (エクスポート)</button>
+    <button id="importTrigger">📂 データ読込 (インポート)</button>
+    <input type="file" id="importFile" accept="application/json" style="display:none" />
+  </div>
+</main>
+
+<div class="lesson" id="lessonView">
+  <header>
+    <button id="backBtn">← 戻る</button>
+    <span id="unitTitle"></span>
+    <button id="modeToggle">回答モード</button>
+  </header>
+  <main>
+    <div id="editPanel" style="display:none;text-align:center;">
+      <button class="add-btn" onclick="addQuestion()">＋ 問題を追加</button>
+    </div>
+    <div id="quizContainer"></div>
+  </main>
+</div>
+
+<footer>© 2025 ドイツ語並べ替え学習サイト</footer>
+
+<script>
+/* -------------------------
+   保存されているデータ（localStorageのキーは 'units'）
+   データ形式は既存仕様を保つ:
+   units = [{title: string, questions: [{jp: string, de: [tokens...]}, ...]}, ...]
+   ------------------------- */
+let units = JSON.parse(localStorage.getItem('units')) || [];
+const unitList = document.getElementById('unitList');
+const menuView = document.getElementById('menuView');
+const lessonView = document.getElementById('lessonView');
+const unitTitle = document.getElementById('unitTitle');
+const importFile = document.getElementById('importFile');
+
+/* helpers */
+function saveUnits(){ localStorage.setItem('units', JSON.stringify(units)); }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+
+/* render units (index) */
+function renderUnits(){
+  unitList.innerHTML = '';
+  units.forEach((u,i)=>{
+    const card = document.createElement('div');
+    card.className = 'unit-card';
+    card.innerHTML = `
+      <button class="delete-unit" onclick="deleteUnit(${i}, event)">×</button>
+      <div class="unit-title" contenteditable="true" oninput="units[${i}].title=this.textContent; saveUnits();">${u.title || ''}</div>
+      <button class="btn-start" onclick="openLesson(${i})">この単元へ ▶</button>
+    `;
+    unitList.appendChild(card);
+  });
+}
+
+/* delete unit (no confirm as requested) */
+function deleteUnit(i, e){
+  e && e.stopPropagation();
+  units.splice(i,1);
+  saveUnits();
+  renderUnits();
+}
+
+/* add unit */
+document.getElementById('add-unit').onclick = ()=>{
+  units.push({ title: '', questions: [] });
+  saveUnits();
+  renderUnits();
+};
+
+renderUnits();
+
+/* -------------------------
+   Lesson view variables
+   ------------------------- */
+let currentUnit = null;
+let editMode = false;
+
+/* open lesson */
+function openLesson(i){
+  currentUnit = i;
+  menuView.style.display = 'none';
+  lessonView.style.display = 'block';
+  document.getElementById('mainHeader').style.display = 'none';
+  unitTitle.textContent = units[i].title || '無題の単元';
+  renderQuestions();
+}
+
+/* back */
+document.getElementById('backBtn').onclick = ()=>{
+  saveUnits();
+  lessonView.style.display = 'none';
+  menuView.style.display = 'block';
+  document.getElementById('mainHeader').style.display = 'block';
+  renderUnits();
+};
+
+/* -------------------------
+   render questions
+   - In editMode: allow dragging questions (reordering)
+   - Keep previous behavior intact
+   ------------------------- */
+function renderQuestions(){
+  const container = document.getElementById('quizContainer');
+  container.innerHTML = '';
+  if(!units[currentUnit]) return;
+  const qs = units[currentUnit].questions || [];
+
+  qs.forEach((q, i) => {
+    const box = document.createElement('div');
+    box.className = 'question';
+    // make draggable in editMode
+    if(editMode){
+      box.setAttribute('draggable','true');
+      box.dataset.index = i;
+      // draggable handle (visual)
+      const handle = document.createElement('span');
+      handle.className = 'draggable-handle';
+      handle.title = 'ドラッグで順序を変更';
+      handle.textContent = '☰';
+      handle.style.marginLeft = '8px';
+      // append handle to header later (we'll add it inside jp area)
+    } else {
+      box.removeAttribute('draggable');
+      box.dataset.index = i;
+    }
+
+    // 日本語文: 編集モードのみ contenteditable (previous requirement)
+    const jpHTML = editMode
+      ? `<div class="jp" contenteditable="true" oninput="units[currentUnit].questions[${i}].jp=this.textContent; saveUnits();">${q.jp || ''}</div>`
+      : `<div class="jp">${q.jp || ''}</div>`;
+
+    box.innerHTML = jpHTML + `
+      <div class="answer-area" id="a${i}"></div>
+      <div class="option-area" id="o${i}"></div>
+    `;
+    container.appendChild(box);
+
+    // If editMode, append draggable handle inside jp div (at right)
+    if(editMode){
+      const jpDiv = box.querySelector('.jp');
+      const handle = document.createElement('span');
+      handle.className = 'draggable-handle';
+      handle.title = 'ドラッグで順序を変更';
+      handle.textContent = '☰';
+      // put at end
+      jpDiv.appendChild(handle);
+    }
+
+    // prepare options (note: q.de may be undefined or [])
+    const opts = shuffle([...(q.de || [])]);
+    opts.forEach(w=>{
+      const el = document.createElement('div');
+      el.className = 'word';
+      el.textContent = w;
+      // keep original in data-original to restore case
+      el.dataset.original = w;
+      // click/touch to move
+      el.addEventListener('click', ()=> move(el, i));
+      el.addEventListener('touchstart', ()=> move(el, i));
+      document.getElementById('o'+i).appendChild(el);
+    });
+
+    // buttons: include hint button next to check button
+    const btn = document.createElement('div');
+    btn.className = 'btn-area';
+    if(editMode){
+      btn.innerHTML = `<button class="delete-btn" onclick="deleteQ(${i})">削除</button>`;
+    } else {
+      // add Hint button with class hint-btn
+      btn.innerHTML = `<button onclick="resetQ(${i})">リセット</button>
+                       <button onclick="checkQ(${i})">採点</button>
+                       <button class="hint-btn" onclick="applyHint(${i})">ヒント</button>
+                       <span class="mark" id="m${i}"></span>`;
+    }
+    box.appendChild(btn);
+
+    // edit fields (only "解答" field) when editMode
+    if(editMode){
+      const edit = document.createElement('div');
+      edit.className = 'edit-fields';
+      edit.innerHTML = `
+        <div class="edit-label">解答：</div>
+        <div contenteditable="true" oninput="updateAnswer(${i}, this.textContent)">${(q.de || []).join(' ')}</div>
+      `;
+      box.appendChild(edit);
+    }
+  });
+
+  // after creating question boxes, attach drag event listeners if editMode
+  if(editMode){
+    const questionBoxes = container.querySelectorAll('.question');
+    questionBoxes.forEach(box=>{
+      box.addEventListener('dragstart', onDragStart);
+      box.addEventListener('dragover', onDragOver);
+      box.addEventListener('drop', onDrop);
+      box.addEventListener('dragend', onDragEnd);
+    });
+  }
+}
+
+/* -------------------------
+   Drag & drop handlers (editMode only)
+   - reorder units[currentUnit].questions according to drop
+   - saveUnits() after reordering
+   ------------------------- */
+let dragSrcIndex = null;
+
+function onDragStart(e){
+  const box = e.currentTarget;
+  dragSrcIndex = Number(box.dataset.index);
+  e.dataTransfer.effectAllowed = 'move';
+  try { // for Firefox
+    e.dataTransfer.setData('text/plain', String(dragSrcIndex));
+  } catch(err){}
+  box.style.opacity = '0.5';
+}
+function onDragOver(e){
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+}
+function onDrop(e){
+  e.preventDefault();
+  const box = e.currentTarget;
+  const dstIndex = Number(box.dataset.index);
+  if(dragSrcIndex === null || isNaN(dstIndex)) return;
+  if(dragSrcIndex === dstIndex) return;
+  // reorder array
+  const arr = units[currentUnit].questions;
+  const moved = arr.splice(dragSrcIndex, 1)[0];
+  arr.splice(dstIndex, 0, moved);
+  // update saved data
+  saveUnits();
+  // re-render and maintain editMode so drag remains available
+  renderQuestions();
+}
+function onDragEnd(e){
+  const boxes = document.querySelectorAll('.question');
+  boxes.forEach(b=> b.style.opacity = '');
+  dragSrcIndex = null;
+}
+
+/* -------------------------
+   move (option <-> answer)
+   - keep dataset.original for restoring
+   - when moved back to options, restore original case if required
+   - after each move, refreshCapitalization to ensure first word capitalized
+   ------------------------- */
+function move(el, qIdx){
+  if(editMode) return;
+  const a = document.getElementById('a' + qIdx);
+  const o = document.getElementById('o' + qIdx);
+  if(el.parentElement === o){
+    a.appendChild(el);
+  } else {
+    o.appendChild(el);
+    // when returned to options, restore case if it was temporarily capitalized
+    restoreWordCase(el);
+  }
+  refreshCapitalization(qIdx);
+}
+
+/* Restore original case when a word is returned to option area
+   - Only lowercases if original started with lowercase.
+   - If original started uppercase (noun), keep as-is.
+*/
+function restoreWordCase(el){
+  const orig = el.dataset.original;
+  if(!orig) return;
+  // If original first char is lowercase, set that lowercased form
+  const first = orig.charAt(0);
+  if(first === first.toLowerCase()){
+    el.textContent = orig;
+  } else {
+    // original begins uppercase => keep as is (noun)
+    el.textContent = orig;
+  }
+}
+
+/* refreshCapitalization: make the first token in answer area start with uppercase
+   and non-first tokens use original casing (original lowercased if they originally were lowercase)
+   This keeps nouns (original uppercase) unchanged.
+*/
+function refreshCapitalization(qIdx){
+  const a = document.getElementById('a' + qIdx);
+  const words = [...a.querySelectorAll('.word')];
+  words.forEach((w, idx)=>{
+    const orig = w.dataset.original || w.textContent;
+    if(idx === 0){
+      // if original begins with lowercase, uppercase first char
+      const first = orig.charAt(0);
+      if(first === first.toLowerCase()){
+        w.textContent = first.toUpperCase() + orig.slice(1);
+      } else {
+        // original is uppercase-leading (noun), keep original
+        w.textContent = orig;
+      }
+    } else {
+      // non-first: show original form (if original was lowercase it remains lowercase)
+      const first = orig.charAt(0);
+      if(first === first.toLowerCase()){
+        w.textContent = orig;
+      } else {
+        w.textContent = orig;
+      }
+    }
+  });
+}
+
+/* -------------------------
+   checkQ: compares user answer tokens to stored correct tokens
+   - comparison is case-insensitive on token texts to avoid display capitalization issues
+   ------------------------- */
+function checkQ(i){
+  const a = document.getElementById('a' + i);
+  const m = document.getElementById('m' + i);
+  const user = [...a.querySelectorAll('.word')].map(w=>w.textContent);
+  const userNorm = user.map(s => s.replace(/^[A-ZÄÖÜ]/, ch => ch.toLowerCase()).toLowerCase());
+  const correct = (units[currentUnit].questions[i].de || []).map(s => s.toLowerCase());
+  if(JSON.stringify(userNorm) === JSON.stringify(correct)){
+    m.textContent = '○'; m.className = 'mark correct';
+  } else {
+    m.textContent = '×'; m.className = 'mark incorrect';
+  }
+}
+
+/* -------------------------
+   resetQ: put all options back to option area, clear answer area
+   ------------------------- */
+function resetQ(i){
+  const a = document.getElementById('a' + i);
+  const o = document.getElementById('o' + i);
+  a.innerHTML = '';
+  o.innerHTML = '';
+  const opts = shuffle([...(units[currentUnit].questions[i].de || [])]);
+  opts.forEach(w=>{
+    const el = document.createElement('div');
+    el.className = 'word';
+    el.textContent = w;
+    el.dataset.original = w;
+    el.addEventListener('click', ()=> move(el, i));
+    el.addEventListener('touchstart', ()=> move(el, i));
+    o.appendChild(el);
+  });
+  const m = document.getElementById('m' + i); if(m) m.textContent = '';
+}
+
+/* -------------------------
+   Hint button behavior:
+   - Each press places the next token (according to the model answer order)
+     into the answer area, skipping tokens already placed.
+   - If token not present in options (already used or missing), skip it.
+   - After placing, apply refreshCapitalization.
+   ------------------------- */
+function applyHint(i){
+  const q = units[currentUnit].questions[i];
+  if(!q || !Array.isArray(q.de) || q.de.length === 0) return;
+  const answerArea = document.getElementById('a' + i);
+  const optionArea = document.getElementById('o' + i);
+  // tokens already in answer (by text normalized)
+  const placed = [...answerArea.querySelectorAll('.word')].map(el => el.dataset.original);
+  // iterate through correct tokens in order, find the first not placed yet
+  for(let k=0;k<q.de.length;k++){
+    const token = q.de[k];
+    // skip punctuation tokens that might appear also - keep behavior consistent
+    if(placed.includes(token)) continue;
+    // find an option element with matching original (first match)
+    const optEls = [...optionArea.querySelectorAll('.word')];
+    const targetEl = optEls.find(el => el.dataset.original === token);
+    if(targetEl){
+      // move it to answer area
+      answerArea.appendChild(targetEl);
+      // ensure display capitalization updated
+      refreshCapitalization(i);
+      return; // only place one token per click
+    }
+    // if not found, it might be already placed but text differs (capitalization) -> try normalized compare
+    const targetEl2 = optEls.find(el => el.dataset.original.toLowerCase() === token.toLowerCase());
+    if(targetEl2){
+      answerArea.appendChild(targetEl2);
+      refreshCapitalization(i);
+      return;
+    }
+    // else continue to next token
+  }
+  // if loop finishes nothing placed, do nothing
+}
+
+/* -------------------------
+   addQuestion: create empty jp="" and empty de:[] (user requested)
+   (other behavior unchanged)
+   ------------------------- */
+function addQuestion(){
+  if(!units[currentUnit].questions) units[currentUnit].questions = [];
+  units[currentUnit].questions.push({ jp: '', de: [] });
+  saveUnits();
+  renderQuestions();
+}
+
+/* delete question */
+function deleteQ(i){
+  units[currentUnit].questions.splice(i,1);
+  saveUnits();
+  renderQuestions();
+}
+
+/* updateAnswer: tokenizes input (keeps punctuation as separate tokens) */
+function updateAnswer(i, text){
+  const tokens = text.replace(/([.,!?])/g, " $1 ").trim().split(/\s+/).filter(Boolean);
+  units[currentUnit].questions[i].de = tokens;
+  saveUnits();
+}
+
+/* -------------------------
+   Data export / import functions
+   - exportBtn: triggers download of JSON file containing units
+   - importTrigger: clicks hidden file input
+   - importFile onchange: reads JSON and replaces units (overwrites)
+   ------------------------- */
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  const dataStr = JSON.stringify(units, null, 2);
+  const blob = new Blob([dataStr], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const now = new Date();
+  const fname = `german_units_${now.toISOString().slice(0,19).replace(/[:T]/g,'-')}.json`;
+  a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('importTrigger').addEventListener('click', ()=>{
+  importFile.value = '';
+  importFile.click();
+});
+
+importFile.addEventListener('change', (ev)=>{
+  const file = ev.target.files && ev.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (e)=>{
+    try{
+      const data = JSON.parse(e.target.result);
+      // basic validation: must be array of units
+      if(!Array.isArray(data)) throw new Error('不正なファイル形式です');
+      // overwrite units (user wanted data transfer)
+      units = data;
+      saveUnits();
+      renderUnits();
+      // if currently in lesson and index exists, close lesson to show new menu
+      lessonView.style.display = 'none';
+      menuView.style.display = 'block';
+      document.getElementById('mainHeader').style.display = 'block';
+      alert('インポートが完了しました。目次を確認してください。');
+    }catch(err){
+      alert('ファイルの読み取りに失敗しました：' + err.message);
+    }
+  };
+  reader.readAsText(file);
+});
+
+/* -------------------------
+   Toggle edit/answer mode (unchanged)
+   ------------------------- */
+const toggle = document.getElementById('modeToggle');
+const panel = document.getElementById('editPanel');
+toggle.onclick = ()=>{
+  editMode = !editMode;
+  toggle.textContent = editMode ? '編集モード' : '回答モード';
+  toggle.classList.toggle('edit', editMode);
+  panel.style.display = editMode ? 'block' : 'none';
+  renderQuestions();
+};
+
+/* initial: ensure at least empty units example if none exist (keeps previous behavior optional) */
+if(units.length === 0){
+  units.push({ title: '', questions: [] });
+  saveUnits();
+  renderUnits();
+}
+</script>
+</body>
+</html>
